@@ -530,6 +530,9 @@ async function pollList(listUuid) {
     } catch (e) {
         adapter.log.warn(`Error polling items for list "${listUuid}": ${e.message}`);
         adapter.setStateChanged(`info.connection`, false, true);
+        if (isTokenError(e.message)) {
+            tryLogin();
+        }
     }
 
     const data = await bring.getAllUsersFromList(listUuid);
@@ -651,7 +654,7 @@ async function pollAllLists() {
         adapter.setStateChanged(`info.connection`, false, true);
         adapter.log.warn(`Error polling all lists: ${e.message}`);
         // Check if Access token no longer valid
-        if (e.message.includes(`JWT access token is not valid`)) {
+        if (isTokenError(e.message)) {
             tryLogin();
         }
     }
@@ -660,6 +663,16 @@ async function pollAllLists() {
         clearTimeout(polling.all);
     }
     polling.all = setTimeout(pollAllLists, 90_000);
+}
+
+/**
+ * Bring answers with different texts when the access token expired ("JWT access token is not valid", "Invalid access token", ...)
+ *
+ * @param {string} message error message
+ * @returns {boolean} true if a new login is needed
+ */
+function isTokenError(message) {
+    return /access token|jwt|unauthori[sz]ed|\b401\b/i.test(String(message));
 }
 
 async function tryLogin() {
