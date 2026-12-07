@@ -141,6 +141,51 @@ describe('Bring! JSON, special items and image upload', () => {
         }
     });
 
+    it('without a setting takes local files from the images folder of the instance', async () => {
+        const saved = process.env.IOBROKER_BRING_IMAGE_BASE_DIR;
+        const originalFetch = global.fetch;
+        delete process.env.IOBROKER_BRING_IMAGE_BASE_DIR;
+        const images = path.join(dir, 'instance', 'images');
+        fs.mkdirSync(images, { recursive: true });
+        const inside = path.join(images, 'a.jpg');
+        fs.writeFileSync(inside, jpeg);
+        try {
+            delete require.cache[require.resolve('../lib/bringImageUpload')];
+            const fresh = require('../lib/bringImageUpload');
+            assert.equal(fresh.imageBaseDir(images), images);
+            const state = new Map();
+            const adapter = {
+                log: { info() {}, warn() {} },
+                async getStateAsync(id) { return { val: state.get(id) }; },
+                async setStateAsync(id, val) { state.set(id, val); }
+            };
+            const upload = fresh.createBringImageUpload(
+                adapter,
+                () => ({
+                    headers: { Authorization: 'x' },
+                    async getItemsDetails() { return [{ uuid: 'detail', itemId: 'Milk', imageUrl: null }]; }
+                }),
+                async () => ({ purchase: [{ itemId: 'Milk', uuid: 'purchase' }] }),
+                images
+            );
+            global.fetch = async () => { throw new Error('no network in the test'); };
+            // a file outside the folder is refused, one inside gets past the folder check
+            for (const [file, outside] of [[__filename, true], [inside, false]]) {
+                const raw = JSON.stringify({ name: 'Milk', path: file });
+                state.set('list.saveItemImage', raw);
+                await upload('list', raw);
+                const r = JSON.parse(state.get('list.imageLastResult'));
+                assert.equal(/innerhalb von/.test(String(r.error)), outside);
+            }
+        } finally {
+            global.fetch = originalFetch;
+            if (saved === undefined) delete process.env.IOBROKER_BRING_IMAGE_BASE_DIR;
+            else process.env.IOBROKER_BRING_IMAGE_BASE_DIR = saved;
+            delete require.cache[require.resolve('../lib/bringImageUpload')];
+            require('../lib/bringImageUpload');
+        }
+    });
+
     it('rejects private network sources unless explicitly allowlisted', async () => {
         const m = mockImage();
         const raw = JSON.stringify({ name: 'Milk', url: 'http://192.168.1.20:8080/image.jpg' });

@@ -4,6 +4,7 @@
 
 'use strict';
 
+const path = require('node:path');
 const utils = require(`@iobroker/adapter-core`);
 const crypto = require(`./lib/crypto`);
 const Bring = require(`bring-shopping`);
@@ -137,7 +138,9 @@ function startAdapter(options) {
                     bringImageUpload = createBringImageUpload(
                         adapter,
                         () => bring,
-                        bringAttributeListeLesen
+                        bringAttributeListeLesen,
+                        // local pictures are only taken from here (IOBROKER_BRING_IMAGE_BASE_DIR replaces it)
+                        path.join(utils.getAbsoluteInstanceDataDir(adapter), 'images')
                     );
                 }
                 await bringImageUpload(listId, state.val);

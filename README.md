@@ -139,6 +139,9 @@ For every shopping list a channel with the following states will be created:
 	Placeholder for the next version (at the beginning of the line):
 	### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+* (backfisch88) saveItemImage: local pictures are taken from the folder "images" in the data folder of the instance, `IOBROKER_BRING_IMAGE_BASE_DIR` replaces it
+
 ### 1.9.1 (2025-01-21)
 * (@foxriver76) fixed issue on token expiration
 
