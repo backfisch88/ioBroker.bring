@@ -4,6 +4,7 @@
 
 'use strict';
 
+const path = require('node:path');
 const utils = require(`@iobroker/adapter-core`);
 const crypto = require(`./lib/crypto`);
 const { BringApi, BringError } = require(`bring-shopping`);
@@ -138,7 +139,9 @@ function startAdapter(options) {
                     bringImageUpload = createBringImageUpload(
                         adapter,
                         () => bring,
-                        bringAttributeListeLesen
+                        bringAttributeListeLesen,
+                        // local pictures are only taken from here (IOBROKER_BRING_IMAGE_BASE_DIR replaces it)
+                        path.join(utils.getAbsoluteInstanceDataDir(adapter), 'images')
                     );
                 }
                 await bringImageUpload(listId, state.val);
@@ -531,6 +534,9 @@ async function pollList(listUuid) {
     } catch (e) {
         adapter.log.warn(`Error polling items for list "${listUuid}": ${e.message}`);
         adapter.setStateChanged(`info.connection`, false, true);
+        if (isTokenError(e.message)) {
+            tryLogin();
+        }
     }
 
     const data = await bring.getAllUsersFromList(listUuid);
@@ -652,7 +658,7 @@ async function pollAllLists() {
         adapter.setStateChanged(`info.connection`, false, true);
         adapter.log.warn(`Error polling all lists: ${e.message}`);
         // Check if Access token no longer valid
-        if (e instanceof BringError && e.message === JWT_INVALID_MESSAGE) {
+        if ((e instanceof BringError && e.message === JWT_INVALID_MESSAGE) || isTokenError(e.message)) {
             adapter.log.warn(`JWT access token is not valid, trying to login again...`);
             void tryLogin();
         }
@@ -662,6 +668,16 @@ async function pollAllLists() {
         clearTimeout(polling.all);
     }
     polling.all = setTimeout(pollAllLists, 90_000);
+}
+
+/**
+ * Bring answers with different texts when the access token expired ("JWT access token is not valid", "Invalid access token", ...)
+ *
+ * @param {string} message error message
+ * @returns {boolean} true if a new login is needed
+ */
+function isTokenError(message) {
+    return /access token|jwt|unauthori[sz]ed|\b401\b/i.test(String(message));
 }
 
 async function tryLogin() {
